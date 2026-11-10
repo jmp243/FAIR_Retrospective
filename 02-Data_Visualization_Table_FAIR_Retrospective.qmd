@@ -5,7 +5,9 @@ editor: visual
 ---
 
 # Read in data
+
 Please run 01-Data_Cleaning_FAIR_Retrospective first
+
 ```{r}
 library(readr)
 library(tidyverse)
@@ -13,7 +15,9 @@ alex_doi_new1 <- read_csv("output_data/alex_doi_new1.csv")
 ```
 
 # Country Code analysis
+
 This code chunk is redundant if you ran 01-Data_Cleaning_FAIR_Retrospective.R recently and it is still cached in memory.
+
 ```{r}
 #### Country Codes ####
 # code modified from google ai search on July 1, 2026
@@ -59,15 +63,17 @@ alex_doi_new_wide <- alex_doi_new1 %>%
 ```
 
 OPTIONAL
+
 ```{r}
 # write to csv
 write.csv(alex_doi_new_wide, file = "output_data/alex_doi_new_wide.csv")
 
 ```
 
-
 # Summary Chart of DOI
+
 Simple Summary Chart for the Numbers of DOI in the Domain, Field, and Subfield
+
 ```{r}
 # Summary table grouped by the unique DOI
 domain_summary <- alex_doi_new1 %>%
@@ -83,7 +89,9 @@ domain_summary <- alex_doi_new1 %>%
 print(domain_summary)
 
 ```
+
 # Field Tables
+
 ```{r}
 # generate a table with count of the top Field
 # Read the Google AI summary on how to add numbers for top field on 8/31 
@@ -110,6 +118,7 @@ field_table <- field_table %>%
 ```
 
 # Treemap graphic using the Okabe Ito color scheme
+
 ```{r}
 okabe_ito <- c("#009E73", "#F0E442", "#E69F00", "#56B4E9", "#0072B2") 
 
@@ -118,8 +127,9 @@ font_add(family = "Arial", regular = "Arial.ttf")
 showtext_auto()
 
 ```
-With a horizontal legend.
-Used Claude Sonnet 5.5 Medium on 9/28/26 to move the legend to horizontal.
+
+With a horizontal legend. Used Claude Sonnet 5.5 Medium on 9/28/26 to move the legend to horizontal.
+
 ```{r}
 library(forcats)
 
@@ -151,6 +161,7 @@ ggplot(field_table, aes(area = doi_count, fill = Domain, label = label_text, sub
 ```
 
 To make it higher resolution
+
 ```{r}
 # p <- ggplot(field_table, aes(area = doi_count, fill = Domain, label = label_text, subgroup = Domain)) +
 #   geom_treemap() +
@@ -168,11 +179,12 @@ To make it higher resolution
 # ggsave("visual_output/treemap.png", plot = p, width = 10, height = 7, units = "in", dpi = 300)
 ```
 
+# Table of countries
 
-# Table of countries 
 ## list of countries
-Logic for the countries count. Generated with the assistance of Google ai mode on July 1 2026.
-Run 01-Data_Cleaning_FAIR first to create the list of countries
+
+Logic for the countries count. Generated with the assistance of Google ai mode on July 1 2026. Run 01-Data_Cleaning_FAIR first to create the list of countries
+
 ```{r}
 DATE_MIN   <- as.Date("2016-03-15")
 DATE_MAX   <- as.Date("2026-03-15")
@@ -189,7 +201,6 @@ country_dict_std <- if (length(name_col) == 0) {
 
 country_codes <- names(alex_doi_new_wide)[str_detect(names(alex_doi_new_wide), "^[A-Z]{2}$")]
 ```
-
 
 ```{r}
 df_long <- alex_doi_new_wide %>%
@@ -215,19 +226,237 @@ all_countries <- sort(unique(summary_full$country_name))
 
 ```
 
-# Table for Countries count by unique DOI's
+# Countries Map by count of unique DOI's
+
 ```{r}
+
+
+countries_doi_count <- df_long %>%
+  group_by(country_code, country_name) %>%
+  summarise(
+    unique_items = n_distinct(doi_clean),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    adm0_a3 = countrycode(
+      country_code,
+      origin = "iso2c",
+      destination = "iso3c"
+    )
+  )
+```
+
+Co-pilot prompt on 11/9/26
+I have this code in R. 
+df_long <- alex_doi_new_wide %>%
+  filter(publication_date >= DATE_MIN, publication_date <= DATE_MAX) %>%
+  mutate(publication_year = as.integer(publication_year)) %>%
+  filter(!is.na(publication_year), publication_year > 2015) %>%
+  select(publication_year, doi_clean, all_of(country_codes)) %>%
+  pivot_longer(cols = all_of(country_codes),
+               names_to = "country_code", values_to = "value") %>%
+  filter(!is.na(value), value > 0) %>%
+  left_join(country_dict_std, by = c("country_code" = "code")) %>%
+  mutate(country_name = coalesce(name, country_code)) %>%
+  select(publication_year, doi_clean, country_code, country_name, value)
+
+
+summary_full <- df_long %>%
+  group_by(publication_year, country_code, country_name) %>%
+  summarise(count = n_distinct(doi_clean), .groups = "drop") %>%
+  group_by(publication_year) %>%
+  mutate(year_total = sum(count)) %>%
+  ungroup()
+
+
+all_countries <- sort(unique(summary_full$country_name))
 countries_doi_count <- df_long  %>%
   group_by(country_name) %>%
   summarise(unique_items = n_distinct(doi_clean), .groups = 'drop')
+How do I turn countries_doi_count into a map image with the top 10 countries of countries_doi_count in R?
+
+#### co-pilot response
+```{r}
+library(dplyr)
+library(sf)
+library(ggplot2)
+library(rnaturalearth)
+library(ggrepel)
+
+
+world_counts <- world %>%
+  left_join(
+    countries_doi_count,
+    by = c("adm0_a3" = "adm0_a3")
+  )
+# DOI counts by country
+countries_doi_count <- df_long %>%
+  group_by(country_code, country_name) %>%
+  summarise(
+    unique_items = n_distinct(doi_clean),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    adm0_a3 = countrycode(
+      country_code,
+      origin = "iso2c",
+      destination = "iso3c"
+    )
+  )
+
+```
+
+```{r}
+
+```
+```{r}
+library(ggrepel)
+
+label_data <- world_counts %>%
+  filter(!is.na(unique_items)) %>%
+  slice_max(unique_items, n = 10) %>%
+  st_point_on_surface() %>%
+  cbind(st_coordinates(.))
+
+p10 <-ggplot(world_counts) +
+  geom_sf(
+    aes(fill = unique_items),
+    color = "white",
+    linewidth = 0.1
+  ) +
+  geom_label_repel(
+    data = label_data,
+    aes(
+      X,
+      Y,
+      label = paste0(
+        name,
+        "\n",
+        scales::comma(unique_items)
+      )
+    ),
+    size = 5, 
+    max.overlaps = Inf,
+    force = 5,
+    box.padding = 0.7,
+    point.padding = 0.5,
+    min.segment.length = 0
+  ) +
+  scale_fill_viridis_c(
+    option = "plasma",
+    na.value = "grey90",
+    name = "Unique DOIs"
+  ) +
+  labs(
+    title = "Unique DOI Counts by Country",
+    subtitle = "Top 10 countries labeled"
+  ) +
+  theme_minimal()+ theme(
+    axis.title.x = element_blank(),
+    axis.title.y = element_blank()
+  )
+# ggplot(world_counts) +
+#   geom_sf(aes(fill = unique_items),
+#           color = "white",
+#           linewidth = 0.1) +
+#   geom_label_repel(
+#     data = label_data,
+#     aes(
+#       X, Y,
+#       label = paste0(name, "\n", scales::comma(unique_items))
+#     ),
+#     size = 3,
+#     box.padding = 0.5
+#   ) +
+#   scale_fill_viridis_c(
+#     option = "plasma",
+#     na.value = "grey90",
+#     name = "Unique DOIs"
+#   ) +
+#   labs(
+#     title = "Unique DOI Counts by Country",
+#     subtitle = "Top 10 countries labeled"
+#   ) +
+#   theme_minimal()
+p10
+```
+# save png
+```{r}
+ggsave(
+  "visual_output/top10_doi_countries.png",
+  plot = p10,
+  width = 10,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
 ```
 
 
-#### Finding the Subfields not represented ####
-We have coverage in all domains and fields. and 214 out of 252 subfields in OpenAlex.
-claude.ai prompt for Sonnet 5 Medium on Aug. 24, 2026 - I asked create a API pull in OpenAlex using R to get subfields data. There are 252 subfields. The Subfields endpoint is at `api.openalex.org/subfields`.
-What are they?
-I modified the response code to...
+```{r}
+library(ggrepel)
+
+label_data <- world_counts %>%
+  filter(!is.na(unique_items)) %>%
+  slice_max(unique_items, n = 5) %>%
+  st_point_on_surface() %>%
+  cbind(st_coordinates(.))
+
+p5 <-ggplot(world_counts) +
+  geom_sf(
+    aes(fill = unique_items),
+    color = "white",
+    linewidth = 0.1
+  ) +
+  geom_label_repel(
+    data = label_data,
+    aes(
+      X,
+      Y,
+      label = paste0(
+        name,
+        "\n",
+        scales::comma(unique_items)
+      )
+    ),
+    size = 5, 
+    max.overlaps = Inf,
+    force = 5,
+    box.padding = 0.7,
+    point.padding = 0.5,
+    min.segment.length = 0
+  ) +
+  scale_fill_viridis_c(
+    option = "plasma",
+    na.value = "grey90",
+    name = "Unique DOIs"
+  ) +
+  labs(
+    title = "Unique DOI Counts by Country",
+    subtitle = "Top 5 countries labeled"
+  ) +
+  theme_minimal() + theme(
+    axis.title.x = element_blank(),
+    axis.title.y = element_blank()
+  )
+```
+```{r}
+ggsave(
+  "visual_output/top5_doi_countries.png",
+  plot = p5,
+  width = 10,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+```
+
+
+#### Finding the Subfields not represented
+
+We have coverage in all domains and fields. and 214 out of 252 subfields in OpenAlex. claude.ai prompt for Sonnet 5 Medium on Aug. 24, 2026 - I asked create a API pull in OpenAlex using R to get subfields data. There are 252 subfields. The Subfields endpoint is at `api.openalex.org/subfields`. What are they? I modified the response code to...
 
 ```{r}
 library(httr2)
@@ -235,7 +464,7 @@ library(dplyr)
 library(tidyr)
 
 subfields_df <- request("https://api.openalex.org/subfields") %>%
-  req_url_query(per_page = 200, mailto = "EMIL@email.com") %>%
+  req_url_query(per_page = 200) %>%
   req_perform() %>%
   resp_body_json(simplifyVector = TRUE) %>%
   .$results %>%
@@ -253,11 +482,10 @@ subfields_df <- request("https://api.openalex.org/subfields") %>%
   arrange(domain_name, field_name, subfield_name)
 ```
 
-
 ```{r}
 get_page <- function(p) {
   request("https://api.openalex.org/subfields") %>%
-    req_url_query(per_page = 200, page = p, mailto = "EMIL@email.com") %>%
+    req_url_query(per_page = 200, page = p) %>%
     req_perform() %>%
     resp_body_json(simplifyVector = TRUE) %>%
     .$results
@@ -282,15 +510,10 @@ nrow(subfields_df)   # should be 252
 
 Google prompt "can you compare two variables in two different datasets" on 8/24/2026
 
-Google AI Mode. dataframe A and dataframe b compare the different responses in the same columns (column names are slightly different) in R (8/24/2026)
-# response code
-# # Example if columns are shuffled
-# library(dplyr)
-# df_B <- df_B %>%
-#   rename(col1 = slight_diff_name1, col2 = slight_diff_name2) %>%
-#   select(colnames(df_A))
+Google AI Mode. dataframe A and dataframe b compare the different responses in the same columns (column names are slightly different) in R (8/24/2026) \# response code \# \# Example if columns are shuffled \# library(dplyr) \# df_B \<- df_B %\>% \# rename(col1 = slight_diff_name1, col2 = slight_diff_name2) %\>% \# select(colnames(df_A))
 
 Use library(waldo) to find missing subfields
+
 ```{r}
 subfields_df <- subfields_df |> 
   mutate(Subfield = subfield_name)
@@ -304,13 +527,10 @@ subfields_df_B <- alex_doi_new1$Subfield
 unshown_subfields <- setdiff(subfields_df_A, subfields_df_B)
 ```
 
-
 response modified to be shown as a table
+
 ```{r}
 unknown_subfields <- subfields_df |> 
   filter(Subfield %in% unshown_subfields)
 
 ```
-
-
-
