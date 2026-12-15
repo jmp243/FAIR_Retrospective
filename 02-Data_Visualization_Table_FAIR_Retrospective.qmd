@@ -15,6 +15,7 @@ alex_doi_new1 <- read_csv("output_data/alex_doi_new1.csv")
 ```
 
 # Country Code analysis
+
 Run this code to create the map with multicounts.
 
 ```{r}
@@ -114,6 +115,34 @@ field_table <- field_table %>%
   ungroup()
 ```
 
+# primary topic
+
+```{r}
+topic_table <- alex_doi_new1 %>%
+  # filter(!is.na(doi)) %>%
+  mutate(
+    Domain = coalesce(Domain, "Unclassified"),
+    Field  = coalesce(Field,  "Unclassified"),
+    Topic = coalesce(primary_topic.display_name)
+  ) %>%
+  group_by(Domain, Field, Topic) %>%
+  summarise(doi_count = n_distinct(doi), .groups = "drop")
+
+topic_table <- topic_table %>%
+  group_by(Topic) %>%
+  mutate(
+    is_top_topic = doi_count == max(doi_count),
+    label_text = if_else(
+      is_top_topic,
+      paste0(Topic, "\n(n = ", doi_count, ")"),
+      Topic
+    )
+  ) %>%
+  ungroup()
+
+topic_table
+```
+
 # Treemap graphic using the Okabe Ito color scheme
 
 ```{r}
@@ -173,6 +202,8 @@ p <- ggplot(field_table, aes(area = doi_count, fill = Domain, label = label_text
     legend.title = element_blank()
   )
 
+p
+
 ggsave("visual_output/treemap.png", plot = p, width = 8, height = 5, units = "in", dpi = 300)
 ```
 
@@ -200,6 +231,7 @@ country_codes <- names(alex_doi_new_wide)[str_detect(names(alex_doi_new_wide), "
 ```
 
 Pivot longer
+
 ```{r}
 df_long <- alex_doi_new_wide %>%
   filter(publication_date >= DATE_MIN, publication_date <= DATE_MAX) %>%
@@ -262,7 +294,6 @@ test_top10 |>
     unique_doi     = n_distinct(doi_clean)
   )
 ```
-
 
 #### Finding the Subfields not represented
 
@@ -342,5 +373,5 @@ response modified to be shown as a table
 ```{r}
 unknown_subfields <- subfields_df |> 
   filter(Subfield %in% unshown_subfields)
-
+unknown_subfields
 ```
